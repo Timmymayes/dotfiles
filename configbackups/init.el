@@ -5576,6 +5576,31 @@ Version: 2018-06-04 2021-03-16 2022-03-05"
     (exwm-wm-mode))
   
   (display-battery-mode 1)
+
+  (setq exwm-input-global-keys
+    `(;; Volume keys
+      ([XF86AudioRaiseVolume] . my/volume-up)
+      ([XF86AudioLowerVolume] . my/volume-down)
+      ([XF86AudioMute]        . my/volume-mute)
+
+      ;; s-r: reset to line-mode (gets you unstuck from char-mode/fullscreen)
+      ([?\s-r] . exwm-reset)
+
+      ;; s-w: switch workspace interactively
+      ([?\s-w] . exwm-workspace-switch)
+
+      ;; s-&: launch an application
+      ([?\s-&] . (lambda (command)
+                   (interactive (list (read-shell-command "$ ")))
+                   (start-process-shell-command command nil command)))
+
+      ;; s-0 through s-9: jump to workspace N
+      ,@(mapcar (lambda (i)
+                  `(,(kbd (format "s-%d" i)) .
+                    (lambda ()
+                      (interactive)
+                      (exwm-workspace-switch-create ,i))))
+                (number-sequence 0 9))))
   
   )
 
