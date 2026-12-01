@@ -2485,11 +2485,11 @@ Shows may reuse an already registered context (card only)."
       (insert ":PROPERTIES:\n")
       (when venue (insert ":VENUE:      " venue "\n"))
       (when dates (insert ":SHOW_DATES: " dates "\n"))
+      (insert ":CATEGORY: Show\n")
       (insert ":END:\n"))
     (insert "*** Overview\n*** Stakeholders\n*** Protocols & Lessons\n"
-            "*** Milestones and Projects\n"
-            "**** TODO " name " Content\n:PROPERTIES:\n:CATEGORY: Proj\n:END:\n"
-            (format-time-string (org-time-stamp-format t t)) "\n")
+      "*** Milestones\n"
+      "*** Projects\n"
     (my/new-context--tidy-after)
     (goto-char start)
     (org-set-tags (list group tag))
@@ -2575,6 +2575,31 @@ KIND is \"show\", \"run\" or \"other\"."
         (org-fold-show-subtree)
         (recenter 2)
         (message "%s card created for %s" (capitalize kind) tag)))))
+
+(defun my/milestone-capture-target ()
+  "Pick a show and move point to its Milestones heading."
+  (let* ((shows (my/milestone--show-alist))
+         (choice (completing-read "Show: " (mapcar #'car shows) nil t))
+         (pos (cdr (assoc choice shows))))
+    (set-buffer (find-file-noselect (expand-file-name my/new-context-cards-file)))
+    (widen)
+    (goto-char pos)
+    (let ((show-end (save-excursion (org-end-of-subtree t t))))
+      (unless (re-search-forward "^\\*\\*\\* Milestones[ \t]*$" show-end t)
+        (user-error "No Milestones heading under %s" choice))
+      (beginning-of-line))))
+
+(with-eval-after-load 'org-capture
+  (setq org-capture-templates
+        (cl-remove my/milestone-capture-key org-capture-templates
+                   :key #'car :test #'equal))
+  (add-to-list 'org-capture-templates
+               `(,my/milestone-capture-key "Show milestone" entry
+                 (file+function ,my/new-context-cards-file my/milestone-capture-target)
+                 "* %^{Milestone} :MILESTONE:\n:PROPERTIES:\n:CATEGORY: Milestone\n:END:\n%U\n"
+                 :immediate-finish t
+                 :empty-lines-after 0)
+               t))
 
 (remove-hook 'org-agenda-finalize-hook #'my/agenda-align-tags-right)
 
@@ -2699,6 +2724,8 @@ on every redisplay, so it follows window splits and resizes."
  (web Website)
  (people Meeting)
 
+ :wicon
+ (stars Show)
 
  :octicon
  (tools Habit)
@@ -3697,6 +3724,8 @@ document.addEventListener('DOMContentLoaded', function() {
 "Path to this year's ledger file."
 (expand-file-name (format-time-string "~/finance/%Y.ledger")))
 
+(setq ledger-binary-path (expand-file-name "~/dotfiles/tools/ledger.exe"))
+
 (defvar my/ledger-dir (expand-file-name "~/Orgfiles/Ledgers/")
   "Directory holding the yearly ledger files (<year>.ledger).")
 
@@ -3725,7 +3754,10 @@ document.addEventListener('DOMContentLoaded', function() {
     (completing-read prompt choices nil t nil nil
                      (and default (member default choices) default))))
 
-
+(defun my/ledger-read-comment (prompt)
+  "Ask for an optional plain-text comment; RET on empty input means none.
+        Colons become dashes so Ledger never reads part of it as a tag."
+  (replace-regexp-in-string ":" "-" (string-trim (read-string prompt))))
 
 (defun my/ledger-read-amount (prompt)
   "Read a positive dollar amount like 16 or 16.00; return it as a string like \"16.00\"."
@@ -3795,7 +3827,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
 (defun my/ledger-read-tag (prompt tags)
   "Ask for an optional tag from TAGS; RET on empty input means no tag.
-Spaces in the answer become hyphens, since Ledger tags can't contain them."
+            Spaces in the answer become hyphens, since Ledger tags can't contain them."
   (let ((vertico-preselect 'prompt))
     (replace-regexp-in-string
      "[ \t]+" "-" (string-trim (completing-read prompt tags)))))
@@ -3806,33 +3838,29 @@ Spaces in the answer become hyphens, since Ledger tags can't contain them."
 
 (defun my/ledger-collect ()
   "Ask every question for one transaction and return a plist. Writes nothing."
-  (let* ((date   (replace-regexp-in-string
-                  "-" "/" (org-read-date nil nil nil "Transaction date: ")))
-         (file   (my/ledger-year-file date))
-         (accts  (my/ledger-declared-accounts file))
+  (let* ((date (replace-regexp-in-string "-" "/" (org-read-date nil nil nil "Transaction date: ")))
+         (file (my/ledger-year-file date))
+         (accts (my/ledger-declared-accounts file))
          (payees (seq-remove (lambda (p) (string-match-p my/ledger-ignored-payee-regexp p))
                              (my/ledger-query "payees")))
-         (tags   (my/ledger-query "tags"))
-         (typed  (completing-read "Payee (type to search, new names are fine): " payees))
-         (payee  (progn
-                   (when (string-empty-p typed) (user-error "A payee is required"))
-                   (or (seq-find (lambda (p) (string-equal-ignore-case p typed)) payees)
-                       typed)))
+         (tags (my/ledger-query "tags"))
+         (typed (completing-read "Payee (type to search, new names are fine): " payees))
+         (payee (progn (when (string-empty-p typed) (user-error "A payee is required"))
+                       (or (seq-find (lambda (p) (string-equal-ignore-case p typed)) payees)
+                           typed)))
          (last-acct (my/ledger-last-expense payee))
          (source (my/ledger-read-account "Paid from which account? " accts
                                          "\\`\\(Assets\\|Liabilities\\):"))
-         (total  (round (* 100 (string-to-number
-                                (my/ledger-read-amount
-                                 "Receipt total in dollars (e.g. 94.41): ")))))
+         (total (round (* 100 (string-to-number
+                               (my/ledger-read-amount "Receipt total in dollars (e.g. 94.41): ")))))
          (remaining total)
-         (split  (y-or-n-p (format "Split %s across categories? "
-                                   (my/ledger-cents-str total))))
+         (split (y-or-n-p (format "Split %s across categories? " (my/ledger-cents-str total))))
          (lines nil))
     (if (not split)
-        (push (list (my/ledger-read-account "Expense category: " accts
-                                            "\\`Expenses:" last-acct)
+        (push (list (my/ledger-read-account "Expense category: " accts "\\`Expenses:" last-acct)
                     total
-                    (my/ledger-read-tag "Optional tag, RET for none (e.g. maple-syrup): " tags))
+                    (my/ledger-read-comment "Comment (plain note, RET for none): ")
+                    (my/ledger-read-tag "Tag (single word, RET for none, e.g. maple-syrup): " tags))
               lines)
       (let ((n 0))
         (while (> remaining 0)
@@ -3840,15 +3868,64 @@ Spaces in the answer become hyphens, since Ledger tags can't contain them."
           (let* ((acct (my/ledger-read-account
                         (format "Line %d, category (%s left): " n (my/ledger-cents-str remaining))
                         accts "\\`Expenses:" (and (= n 1) last-acct)))
-                 (amt  (my/ledger-read-cents
-                        (format "Line %d, amount for %s" n (car (last (split-string acct ":"))))
-                        remaining))
-                 (tag  (my/ledger-read-tag
-                        (format "Line %d, optional tag, RET for none: " n) tags)))
-            (push (list acct amt tag) lines)
+                 (amt (my/ledger-read-cents
+                       (format "Line %d, amount for %s" n (car (last (split-string acct ":"))))
+                       remaining))
+                 (comment (my/ledger-read-comment
+                           (format "Line %d, comment (plain note, RET for none): " n)))
+                 (tag (my/ledger-read-tag
+                       (format "Line %d, tag (single word, RET for none): " n) tags)))
+            (push (list acct amt comment tag) lines)
             (setq remaining (- remaining amt))))))
     (list :date date :file file :payee payee :source source :total total
           :lines (nreverse lines))))
+
+
+(defun my/ledger-collect ()
+  "Ask every question for one transaction and return a plist. Writes nothing."
+  (let* ((date (replace-regexp-in-string "-" "/" (org-read-date nil nil nil "Transaction date: ")))
+         (file (my/ledger-year-file date))
+         (accts (my/ledger-declared-accounts file))
+         (payees (seq-remove (lambda (p) (string-match-p my/ledger-ignored-payee-regexp p))
+                             (my/ledger-query "payees")))
+         (tags (my/ledger-query "tags"))
+         (typed (completing-read "Payee (type to search, new names are fine): " payees))
+         (payee (progn (when (string-empty-p typed) (user-error "A payee is required"))
+                       (or (seq-find (lambda (p) (string-equal-ignore-case p typed)) payees)
+                           typed)))
+         (last-acct (my/ledger-last-expense payee))
+         (source (my/ledger-read-account "Paid from which account? " accts
+                                         "\\`\\(Assets\\|Liabilities\\):"))
+         (total (round (* 100 (string-to-number
+                               (my/ledger-read-amount "Receipt total in dollars (e.g. 94.41): ")))))
+         (remaining total)
+         (split (y-or-n-p (format "Split %s across categories? " (my/ledger-cents-str total))))
+         (lines nil))
+    (if (not split)
+        (push (list (my/ledger-read-account "Expense category: " accts "\\`Expenses:" last-acct)
+                    total
+                    (my/ledger-read-comment "Comment (plain note, RET for none): ")
+                    (my/ledger-read-tag "Tag (single word, RET for none, e.g. maple-syrup): " tags))
+              lines)
+      (let ((n 0))
+        (while (> remaining 0)
+          (setq n (1+ n))
+          (let* ((acct (my/ledger-read-account
+                        (format "Line %d, category (%s left): " n (my/ledger-cents-str remaining))
+                        accts "\\`Expenses:" (and (= n 1) last-acct)))
+                 (amt (my/ledger-read-cents
+                       (format "Line %d, amount for %s" n (car (last (split-string acct ":"))))
+                       remaining))
+                 (comment (my/ledger-read-comment
+                           (format "Line %d, comment (plain note, RET for none): " n)))
+                 (tag (my/ledger-read-tag
+                       (format "Line %d, tag (single word, RET for none): " n) tags)))
+            (push (list acct amt comment tag) lines)
+            (setq remaining (- remaining amt))))))
+    (list :date date :file file :payee payee :source source :total total
+          :lines (nreverse lines))))
+
+
 
 
 (defun my/ledger-fund-for (acct)
@@ -3859,23 +3936,25 @@ Spaces in the answer become hyphens, since Ledger tags can't contain them."
   "Turn the plist ENTRY from `my/ledger-collect' into Ledger transaction text."
   (let (rows)
     (dolist (l (plist-get entry :lines))
-      (let ((acct  (nth 0 l))
-            (cents (nth 1 l))
-            (tag   (nth 2 l)))
-        (push (format "    %-38s  %s%s" acct (my/ledger-cents-str cents)
-                      (if (string-empty-p tag) "" (format "  ; :%s:" tag)))
+      (let* ((acct (nth 0 l))
+             (cents (nth 1 l))
+             (comment (nth 2 l))
+             (tag (nth 3 l))
+             (note (string-join
+                    (delq nil (list (unless (string-empty-p comment) comment)
+                                    (unless (string-empty-p tag) (format ":%s:" tag))))
+                    " ")))
+        (push (format "    %-38s %s%s" acct (my/ledger-cents-str cents)
+                      (if (string-empty-p note) "" (format "  ; %s" note)))
               rows)
-        (push (format "    %-38s  -%s"
-                      (format "(%s)" (my/ledger-fund-for acct))
+        (push (format "    %-38s -%s" (format "(%s)" (my/ledger-fund-for acct))
                       (my/ledger-cents-str cents))
               rows)))
     (concat (plist-get entry :date) " " (plist-get entry :payee) "\n"
             (mapconcat #'identity (nreverse rows) "\n") "\n"
-	    "    ; ---------------------------------------\n"   
-            (format "    %-38s  -%s\n" (plist-get entry :source)
+            "    ; ---------------------------------------\n"
+            (format "    %-38s -%s\n" (plist-get entry :source)
                     (my/ledger-cents-str (plist-get entry :total))))))
-
-
 
 (defun my/ledger-append (file text)
   "Append TEXT to FILE as a new transaction, via the visiting buffer if there is one."
@@ -3914,6 +3993,12 @@ Spaces in the answer become hyphens, since Ledger tags can't contain them."
           (my/ledger-append file text)
           (message "Saved to %s" (file-name-nondirectory file)))
       (message "Cancelled, nothing written."))))
+
+;; command bindings
+(define-prefix-command 'my/ledger-prefix-map)
+(global-set-key (kbd "H-$") 'my/ledger-prefix-map)
+(define-key my/ledger-prefix-map (kbd "a") #'my/ledger-add)
+(define-key my/ledger-prefix-map (kbd "r") #'my/ledger-run-report)
 
 ;; TRAMP Configuration
 (use-package tramp
