@@ -2596,7 +2596,7 @@ KIND is \"show\", \"run\" or \"other\"."
   (add-to-list 'org-capture-templates
                `(,my/milestone-capture-key "Show milestone" entry
                  (file+function ,my/new-context-cards-file my/milestone-capture-target)
-                 "* %^{Milestone} :MILESTONE:\n:PROPERTIES:\n:CATEGORY: Milestone\n:END:\n%U\n"
+                 "* %^{Milestone} :MILESTONE:\n:PROPERTIES:\n:CATEGORY: Milestone\n:END:\n%^tn\n"
                  :immediate-finish t
                  :empty-lines-after 0)
                t))

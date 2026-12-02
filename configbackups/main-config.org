@@ -3061,6 +3061,9 @@ Drives the agenda context column and the Tasks to Archive hold rules.
           (message "%s card created for %s" (capitalize kind) tag)))))
 #+END_SRC
 **** Milestone Capture Template
+:PROPERTIES:
+:ID:       7014d4ed-2d58-45fd-bfcd-1263aa0bcc7f
+:END:
 #+BEGIN_SRC emacs-lisp
 (defun my/milestone-capture-target ()
   "Pick a show and move point to its Milestones heading."
@@ -3082,7 +3085,7 @@ Drives the agenda context column and the Tasks to Archive hold rules.
   (add-to-list 'org-capture-templates
                `(,my/milestone-capture-key "Show milestone" entry
                  (file+function ,my/new-context-cards-file my/milestone-capture-target)
-                 "* %^{Milestone} :MILESTONE:\n:PROPERTIES:\n:CATEGORY: Milestone\n:END:\n%U\n"
+                 "* %^{Milestone} :MILESTONE:\n:PROPERTIES:\n:CATEGORY: Milestone\n:END:\n%^tn\n"
                  :immediate-finish t
                  :empty-lines-after 0)
                t))
