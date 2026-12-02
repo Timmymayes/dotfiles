@@ -19,9 +19,12 @@
   (add-hook 'shell-mode-hook 'ansi-color-for-comint-mode-on)
 
   ;; add git to path
-  (add-to-list 'exec-path "C:/git/bin")
-  (setenv "PATH" (concat "C:\\git\\bin;" (getenv "PATH")))
 
+  (add-to-list 'exec-path "C:/Program Files/Git/usr/bin")
+  (setenv "PATH" (concat "C:\\Program Files\\Git\\usr\\bin;" (getenv "PATH")))
+
+
+  
   ;; add scoop shims to path
   (add-to-list 'exec-path "C:/Users/timmy/scoop/apps/gnupg/current/bin")
   (setenv "PATH" (concat "C:\\Users\\timmy\\scoop\\apps\\gnupg\\current\\bin;" (getenv "PATH"))))
