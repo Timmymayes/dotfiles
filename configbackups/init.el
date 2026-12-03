@@ -20,14 +20,13 @@
 
   ;; add git to path
 
-  (add-to-list 'exec-path "C:/Program Files/Git/usr/bin")
-  (setenv "PATH" (concat "C:\\Program Files\\Git\\usr\\bin;" (getenv "PATH")))
-
-
-  
-  ;; add scoop shims to path
-  (add-to-list 'exec-path "C:/Users/timmy/scoop/apps/gnupg/current/bin")
-  (setenv "PATH" (concat "C:\\Users\\timmy\\scoop\\apps\\gnupg\\current\\bin;" (getenv "PATH"))))
+  ;; add git and its unix tools to path (each folder is added only if it exists)
+  (dolist (dir (reverse '("C:/git/bin"
+                          "C:/Program Files/Git/cmd"
+                          "C:/Program Files/Git/usr/bin")))
+    (when (file-directory-p dir)
+      (add-to-list 'exec-path dir)
+      (setenv "PATH" (concat (subst-char-in-string ?/ ?\\ dir) ";" (getenv "PATH")))))
 
 (setq-default default-directory "~/")
 
