@@ -1181,7 +1181,7 @@
 ;; variable setup
 
 ;; disable value goals from being inherited
-(setq org-tags-exclude-from-inheritance '("VALUE" "NOTE" "Q1" "Q2" "Q3" "Q4" "MEETING" "MILESTONE"))
+(setq org-tags-exclude-from-inheritance '("VALUE" "NOTE" "Q1" "Q2" "Q3" "Q4" "MEETING" ""))
 ;;reverse note order disabled
 (setq org-reverse-note-order nil)
 ;; Leading 0 for military time
@@ -2492,7 +2492,7 @@ Shows may reuse an already registered context (card only)."
       (insert ":END:\n"))
     (insert "*** Overview\n*** Stakeholders\n*** Protocols & Lessons\n"
       "*** Milestones\n"
-      "*** Projects\n"
+      "*** Projects\n")
     (my/new-context--tidy-after)
     (goto-char start)
     (org-set-tags (list group tag))
@@ -2592,16 +2592,44 @@ KIND is \"show\", \"run\" or \"other\"."
         (user-error "No Milestones heading under %s" choice))
       (beginning-of-line))))
 
+(defvar my/milestone-capture-key "tM"
+  "org-capture key for the show milestone template, under the Tasks (t) menu.")
+
+(defun my/milestone--show-alist ()
+  "Alist of (LABEL . POSITION) for each show card in `my/new-context-cards-file'.
+A show card is a level-2 heading under the cards heading that has a
+\"*** Milestones\" child. POSITION is the start of the card heading."
+  (with-current-buffer (find-file-noselect (expand-file-name my/new-context-cards-file))
+    (org-with-wide-buffer
+     (goto-char (point-min))
+     (unless (re-search-forward
+              (format "^\\* %s\\b" (regexp-quote my/new-context-cards-heading)) nil t)
+       (user-error "No \"* %s\" heading in %s"
+                   my/new-context-cards-heading my/new-context-cards-file))
+     (let ((tasks-end (save-excursion (org-end-of-subtree t t)))
+           alist)
+       (while (re-search-forward "^\\*\\* " tasks-end t)
+         (let* ((card (line-beginning-position))
+                (card-end (save-excursion (goto-char card) (org-end-of-subtree t t))))
+           (when (save-excursion
+                   (re-search-forward "^\\*\\*\\* Milestones[ \t]*$" card-end t))
+             (let ((name (substring-no-properties (org-get-heading t t t t))))
+               (push (cons name card) alist)))
+           (goto-char card-end)))
+       (unless alist
+         (user-error "No show cards with a Milestones heading found"))
+       (nreverse alist)))))
+
 (with-eval-after-load 'org-capture
   (setq org-capture-templates
         (cl-remove my/milestone-capture-key org-capture-templates
                    :key #'car :test #'equal))
   (add-to-list 'org-capture-templates
                `(,my/milestone-capture-key "Show milestone" entry
-                 (file+function ,my/new-context-cards-file my/milestone-capture-target)
-                 "* %^{Milestone} :MILESTONE:\n:PROPERTIES:\n:CATEGORY: Milestone\n:END:\n%^tn\n"
-                 :immediate-finish t
-                 :empty-lines-after 0)
+					   (file+function ,my/new-context-cards-file my/milestone-capture-target)
+					   "* %^{Milestone} :MILESTONE:\n:PROPERTIES:\n:CATEGORY: Milestone\n:END:\n%^t\n"
+					   :immediate-finish t
+					   :empty-lines-after 0)
                t))
 
 (remove-hook 'org-agenda-finalize-hook #'my/agenda-align-tags-right)
