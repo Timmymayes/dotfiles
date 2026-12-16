@@ -18,15 +18,22 @@
   (setq explicit-pwsh.exe-args '("-NoLogo" "-NoExit"))
   (add-hook 'shell-mode-hook 'ansi-color-for-comint-mode-on)
 
-  ;; add git to path
-
   ;; add git and its unix tools to path (each folder is added only if it exists)
   (dolist (dir (reverse '("C:/git/bin"
                           "C:/Program Files/Git/cmd"
                           "C:/Program Files/Git/usr/bin")))
     (when (file-directory-p dir)
       (add-to-list 'exec-path dir)
-      (setenv "PATH" (concat (subst-char-in-string ?/ ?\\ dir) ";" (getenv "PATH")))))
+      (setenv "PATH" (concat (subst-char-in-string ?/ ?\\ dir) ";" (getenv "PATH"))))))
+
+(when my/windows-p
+  ;; fix windows cursor issues
+  (setq w32-use-visible-system-caret nil)
+
+  ;; other stuff
+
+  
+  )
 
 (setq-default default-directory "~/")
 
